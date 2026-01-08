@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>한국어 스도쿠 게임</title>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(to bottom, #3a3a3a, #2a2a2a);
+            --point-color: #fa3a3a;
+            --text-color: #ffffff;
+            --cell-bg: #4a4a4a;
+            --cell-selected: #6a6a6a;
+            --cell-highlight: #5a5a5a;
+            --cell-border: #333333;
+            --block-border: #111111;
+            --font-main: 'Jua', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100vh;
+            min-height: -webkit-fill-available;
+            background: var(--bg-gradient);
+            color: var(--text-color);
+            font-family: var(--font-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        #app {
+            width: 100%;
+            max-width: 500px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Header / Info Area */
+        .game-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 10px;
+            border-radius: 10px;
+        }
+
+        .info-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .info-label { font-size: 0.8rem; opacity: 0.8; }
+        .info-value { font-size: 1.1rem; }
+
+        /* Control Buttons */
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            gap: 10px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            background: #444;
+            color: white;
+            font-family: var(--font-main);
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn:active {
+            background: var(--point-color);
+            transform: scale(0.95);
+        }
+
+        @media (hover: hover) {
+            .btn:hover { background: #555; }
+        }
+
+        /* Sudoku Board */
+        .board-container {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            margin-bottom: 15px;
+            position: relative;
+        }
+
+        .sudoku-board {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            width: 100%;
+            height: 100%;
+            border: 2px solid var(--block-border);
+            background: var(--block-border);
+            gap: 1px;
+        }
+
+        .cell {
+            background: var(--cell-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: clamp(1.2rem, 4vw, 1.8rem);
+            cursor: pointer;
+            position: relative;
+            transition: background 0.1s;
+        }
+
+        .cell.selected { background: var(--cell-selected); }
+        .cell.highlighted { background: var(--cell-highlight); }
+        .cell.same-number { background: #777; }
+        
+        /* 3x3 Block Borders */
+        .cell:nth-child(3n) { border-right: 2px solid var(--block-border); }
+        .cell:nth-child(9n) { border-right: none; }
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid var(--block-border); }
+
+        .cell.fixed { color: #aaa; }
+        .cell.wrong { color: var(--point-color); animation: shake 0.3s; }
+        .cell.hinted { color: #4db8ff; animation: pulse 0.5s; }
+
+        /* Notes in Cell */
+        .notes-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            width: 100%;
+            height: 100%;
+            padding: 2px;
+            pointer-events: none;
+        }
+        .note-num {
+            font-size: 0.6rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #ccc;
+        }
+
+        /* Number Pad */
+        .number-pad {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .num-btn {
+            aspect-ratio: 1 / 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #444;
+            border-radius: 8px;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+        .num-btn.completed { opacity: 0.3; pointer-events: none; }
+
+        /* Mode Buttons */
+        .mode-controls {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 10px;
+            background: #444;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .mode-btn.active {
+            background: var(--point-color);
+        }
+
+        /* Modals */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal-content {
+            background: #fff;
+            color: #333;
+            padding: 30px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+        }
+        .modal-title { font-size: 1.5rem; margin-bottom: 20px; }
+        .setting-group { margin-bottom: 20px; text-align: left; }
+        .setting-label { display: block; margin-bottom: 8px; font-weight: bold; }
+        select {
+            width: 100%;
+            padding: 10px;
+            border-radius: 8px;
+            font-family: var(--font-main);
+            font-size: 1rem;
+        }
+
+        /* Animations */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes hintPulse {
+            0% { background: rgba(77, 184, 255, 0); }
+            50% { background: rgba(77, 184, 255, 0.5); }
+            100% { background: rgba(77, 184, 255, 0); }
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 480px) {
+            #app { padding: 10px; }
+            .cell { font-size: 1.4rem; }
+        }
+        @media (max-height: 500px) and (orientation: landscape) {
+            #app { flex-direction: row; max-width: 900px; }
+            .board-container { width: 50%; }
+            .side-controls { width: 50%; padding-left: 20px; overflow-y: auto; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="game-info">
+        <div class="info-item">
+            <span class="info-label">시간</span>
+            <span id="timer" class="info-value">00:00</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">난이도</span>
+            <span id="difficulty-display" class="info-value">-</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">힌트</span>
+            <span id="hints-display" class="info-value">0</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">실수</span>
+            <span id="mistakes-display" class="info-value">0 / 3</span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn" id="new-game-btn">새 게임</button>
+        <button class="btn" id="undo-btn">되돌리기</button>
+        <button class="btn" id="hint-btn">힌트</button>
+    </div>
+
+    <div class="board-container">
+        <div class="sudoku-board" id="board"></div>
+    </div>
+
+    <div class="side-controls">
+        <div class="number-pad" id="number-pad">
+            <!-- 1-9 buttons -->
+            <div class="num-btn" data-num="1">1</div>
+            <div class="num-btn" data-num="2">2</div>
+            <div class="num-btn" data-num="3">3</div>
+            <div class="num-btn" data-num="4">4</div>
+            <div class="num-btn" data-num="5">5</div>
+            <div class="num-btn" data-num="6">6</div>
+            <div class="num-btn" data-num="7">7</div>
+            <div class="num-btn" data-num="8">8</div>
+            <div class="num-btn" data-num="9">9</div>
+            <div class="num-btn" data-num="erase">X</div>
+        </div>
+
+        <div class="mode-controls">
+            <div class="mode-btn" id="note-mode-btn">메모: OFF</div>
+        </div>
+    </div>
+</div>
+
+<!-- Start Modal -->
+<div class="modal-overlay" id="start-modal">
+    <div class="modal-content">
+        <h2 class="modal-title">스도쿠 시작</h2>
+        <div class="setting-group">
+            <label class="setting-label">난이도 선택</label>
+            <select id="difficulty-select">
+                <option value="easy">쉬움 (35개)</option>
+                <option value="medium" selected>보통 (45개)</option>
+                <option value="hard">어려움 (52개)</option>
+                <option value="expert">전문가 (58개)</option>
+            </select>
+        </div>
+        <div class="setting-group">
+            <label class="setting-label">힌트 개수</label>
+            <select id="hints-select">
+                <option value="3">3개 (초보)</option>
+                <option value="1" selected>1개 (기본)</option>
+                <option value="0">0개 (마스터)</option>
+                <option value="99">무제한 (연습)</option>
+            </select>
+        </div>
+        <button class="btn" id="start-game-btn" style="background: var(--point-color); width: 100%;">게임 시작</button>
+    </div>
+</div>
+
+<!-- Game Over Modal -->
+<div class="modal-overlay" id="game-over-modal">
+    <div class="modal-content">
+        <h2 id="game-over-title" class="modal-title">게임 종료</h2>
+        <p id="game-over-msg"></p>
+        <div id="game-stats" style="margin: 15px 0; text-align: left; font-size: 0.9rem;"></div>
+        <button class="btn" id="restart-btn" style="background: var(--point-color); width: 100%;">다시 하기</button>
+    </div>
+</div>
+
+<script>
+    // Game State
+    let board = Array(81).fill(0);
+    let solution = Array(81).fill(0);
+    let initialBoard = Array(81).fill(0);
+    let notes = Array.from({ length: 81 }, () => new Set());
+    let selectedCell = -1;
+    let isNoteMode = false;
+    let mistakes = 0;
+    let hintsRemaining = 0;
+    let timerInterval = null;
+    let seconds = 0;
+    let moveHistory = [];
+    let gameOver = false;
+
+    const boardEl = document.getElementById('board');
+    const timerEl = document.getElementById('timer');
+    const mistakesEl = document.getElementById('mistakes-display');
+    const hintsEl = document.getElementById('hints-display');
+    const difficultyEl = document.getElementById('difficulty-display');
+
+    // Initialize Board UI
+    function initBoardUI() {
+        boardEl.innerHTML = '';
+        for (let i = 0; i < 81; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.index = i;
+            cell.addEventListener('click', () => selectCell(i));
+            
+            const notesGrid = document.createElement('div');
+            notesGrid.className = 'notes-grid';
+            for (let n = 1; n <= 9; n++) {
+                const noteNum = document.createElement('div');
+                noteNum.className = 'note-num';
+                noteNum.dataset.note = n;
+                notesGrid.appendChild(noteNum);
+            }
+            cell.appendChild(notesGrid);
+            
+            const valSpan = document.createElement('span');
+            valSpan.className = 'cell-value';
+            cell.appendChild(valSpan);
+            
+            boardEl.appendChild(cell);
+        }
+    }
+
+    // Sudoku Logic
+    function isValid(arr, idx, num) {
+        const r = Math.floor(idx / 9);
+        const c = idx % 9;
+        for (let i = 0; i < 9; i++) {
+            if (arr[r * 9 + i] === num) return false;
+            if (arr[i * 9 + c] === num) return false;
+        }
+        const br = Math.floor(r / 3) * 3;
+        const bc = Math.floor(c / 3) * 3;
+        for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+                if (arr[(br + i) * 9 + (bc + j)] === num) return false;
+            }
+        }
+        return true;
+    }
+
+    function solveSudoku(arr) {
+        for (let i = 0; i < 81; i++) {
+            if (arr[i] === 0) {
+                const nums = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+                for (let num of nums) {
+                    if (isValid(arr, i, num)) {
+                        arr[i] = num;
+                        if (solveSudoku(arr)) return true;
+                        arr[i] = 0;
+                    }
+                }
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function generateGame(difficulty) {
+        solution = Array(81).fill(0);
+        solveSudoku(solution);
+        
+        board = [...solution];
+        let removeCount = { easy: 35, medium: 45, hard: 52, expert: 58 }[difficulty];
+        let indices = Array.from({length: 81}, (_, i) => i).sort(() => Math.random() - 0.5);
+        
+        for (let i = 0; i < removeCount; i++) {
+            board[indices[i]] = 0;
+        }
+        initialBoard = [...board];
+        notes = Array.from({ length: 81 }, () => new Set());
+        moveHistory = [];
+        mistakes = 0;
+        seconds = 0;
+        gameOver = false;
+        updateUI();
+        startTimer();
+    }
+
+    // UI Updates
+    function updateUI() {
+        const cells = document.querySelectorAll('.cell');
+        const counts = Array(10).fill(0);
+
+        cells.forEach((cell, i) => {
+            const val = board[i];
+            const valSpan = cell.querySelector('.cell-value');
+            const notesGrid = cell.querySelector('.notes-grid');
+            
+            cell.classList.remove('fixed', 'wrong', 'hinted', 'selected', 'highlighted', 'same-number');
+            
+            if (initialBoard[i] !== 0) {
+                cell.classList.add('fixed');
+            }
+            
+            if (val !== 0) {
+                valSpan.textContent = val;
+                notesGrid.style.display = 'none';
+                counts[val]++;
+                if (val !== solution[i]) cell.classList.add('wrong');
+            } else {
+                valSpan.textContent = '';
+                notesGrid.style.display = 'grid';
+                const noteNums = notesGrid.querySelectorAll('.note-num');
+                noteNums.forEach(n => {
+                    const num = parseInt(n.dataset.note);
+                    n.textContent = notes[i].has(num) ? num : '';
+                });
+            }
+
+            // Highlighting
+            if (selectedCell !== -1) {
+                if (i === selectedCell) cell.classList.add('selected');
+                else {
+                    const r = Math.floor(i / 9), c = i % 9;
+                    const sr = Math.floor(selectedCell / 9), sc = selectedCell % 9;
+                    const sbr = Math.floor(sr / 3), sbc = Math.floor(sc / 3);
+                    const br = Math.floor(r / 3), bc = Math.floor(c / 3);
+                    
+                    if (r === sr || c === sc || (br === sbr && bc === sbc)) {
+                        cell.classList.add('highlighted');
+                    }
+                    
+                    if (board[selectedCell] !== 0 && board[selectedCell] === val) {
+                        cell.classList.add('same-number');
+                    }
+                }
+            }
+        });
+
+        // Number pad completion status
+        document.querySelectorAll('.num-btn[data-num]').forEach(btn => {
+            const n = parseInt(btn.dataset.num);
+            if (n && counts[n] >= 9) btn.classList.add('completed');
+            else btn.classList.remove('completed');
+        });
+
+        mistakesEl.textContent = `${mistakes} / 3`;
+        hintsEl.textContent = hintsRemaining === 99 ? '무제한' : hintsRemaining;
+    }
+
+    function selectCell(idx) {
+        if (gameOver) return;
+        selectedCell = idx;
+        updateUI();
+    }
+
+    function inputNumber(num) {
+        if (selectedCell === -1 || initialBoard[selectedCell] !== 0 || gameOver) return;
+        
+        if (isNoteMode) {
+            if (num === 'erase') {
+                notes[selectedCell].clear();
+            } else {
+                if (notes[selectedCell].has(num)) notes[selectedCell].delete(num);
+                else notes[selectedCell].add(num);
+            }
+        } else {
+            const prevVal = board[selectedCell];
+            const prevNotes = new Set(notes[selectedCell]);
+            
+            if (num === 'erase') {
+                board[selectedCell] = 0;
+            } else {
+                if (board[selectedCell] === num) return;
+                board[selectedCell] = num;
+                if (num !== solution[selectedCell]) {
+                    mistakes++;
+                    if (mistakes >= 3) endGame(false);
+                } else {
+                    // Auto clear notes in same row/col/block
+                    clearRelatedNotes(selectedCell, num);
+                }
+            }
+            
+            moveHistory.push({
+                idx: selectedCell,
+                prevVal,
+                newVal: board[selectedCell],
+                prevNotes
+            });
+        }
+        updateUI();
+        checkWin();
+    }
+
+    function clearRelatedNotes(idx, num) {
+        const r = Math.floor(idx / 9), c = idx % 9;
+        const br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+        for (let i = 0; i < 9; i++) {
+            notes[r * 9 + i].delete(num);
+            notes[i * 9 + c].delete(num);
+        }
+        for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+                notes[(br + i) * 9 + (bc + j)].delete(num);
+            }
+        }
+    }
+
+    function undo() {
+        if (moveHistory.length === 0 || gameOver) return;
+        const lastMove = moveHistory.pop();
+        board[lastMove.idx] = lastMove.prevVal;
+        notes[lastMove.idx] = lastMove.prevNotes;
+        updateUI();
+    }
+
+    function useHint() {
+        if (gameOver || (hintsRemaining <= 0 && hintsRemaining !== 99)) return;
+        
+        // Find an empty or wrong cell
+        let candidates = [];
+        for (let i = 0; i < 81; i++) {
+            if (initialBoard[i] === 0 && board[i] !== solution[i]) {
+                candidates.push(i);
+            }
+        }
+        
+        if (candidates.length > 0) {
+            const target = candidates[Math.floor(Math.random() * candidates.length)];
+            board[target] = solution[target];
+            if (hintsRemaining !== 99) hintsRemaining--;
+            
+            const cell = document.querySelectorAll('.cell')[target];
+            cell.classList.add('hinted');
+            setTimeout(() => cell.classList.remove('hinted'), 1000);
+            
+            clearRelatedNotes(target, solution[target]);
+            updateUI();
+            checkWin();
+        }
+    }
+
+    function checkWin() {
+        if (board.every((val, i) => val === solution[i])) {
+            endGame(true);
+        }
+    }
+
+    function startTimer() {
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            seconds++;
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            timerEl.textContent = `${m}:${s}`;
+        }, 1000);
+    }
+
+    function endGame(win) {
+        gameOver = true;
+        clearInterval(timerInterval);
+        const modal = document.getElementById('game-over-modal');
+        const title = document.getElementById('game-over-title');
+        const msg = document.getElementById('game-over-msg');
+        const stats = document.getElementById('game-stats');
+        
+        title.textContent = win ? "축하합니다!" : "게임 오버";
+        msg.textContent = win ? "스도쿠를 모두 풀었습니다!" : "실수를 3번 하였습니다.";
+        
+        stats.innerHTML = `
+            <div>완료 시간: ${timerEl.textContent}</div>
+            <div>실수 횟수: ${mistakes} / 3</div>
+            <div>사용된 힌트: ${document.getElementById('hints-select').value - (hintsRemaining === 99 ? 0 : hintsRemaining)}</div>
+        `;
+        
+        modal.classList.add('show');
+    }
+
+    // Event Listeners
+    document.getElementById('new-game-btn').addEventListener('click', () => {
+        document.getElementById('start-modal').classList.add('show');
+    });
+
+    document.getElementById('start-game-btn').addEventListener('click', () => {
+        const diff = document.getElementById('difficulty-select').value;
+        hintsRemaining = parseInt(document.getElementById('hints-select').value);
+        difficultyEl.textContent = {easy:'쉬움', medium:'보통', hard:'어려움', expert:'전문가'}[diff];
+        document.getElementById('start-modal').classList.remove('show');
+        generateGame(diff);
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+        document.getElementById('game-over-modal').classList.remove('show');
+        document.getElementById('start-modal').classList.add('show');
+    });
+
+    document.getElementById('undo-btn').addEventListener('click', undo);
+    document.getElementById('hint-btn').addEventListener('click', useHint);
+
+    document.getElementById('note-mode-btn').addEventListener('click', () => {
+        isNoteMode = !isNoteMode;
+        document.getElementById('note-mode-btn').textContent = `메모: ${isNoteMode ? 'ON' : 'OFF'}`;
+        document.getElementById('note-mode-btn').classList.toggle('active', isNoteMode);
+    });
+
+    document.querySelectorAll('.num-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const val = btn.dataset.num;
+            inputNumber(val === 'erase' ? 'erase' : parseInt(val));
+        });
+    });
+
+    // Keyboard Support
+    window.addEventListener('keydown', (e) => {
+        if (gameOver) return;
+        
+        if (e.key >= '1' && e.key <= '9') inputNumber(parseInt(e.key));
+        else if (e.key === 'Backspace' || e.key === 'Delete') inputNumber('erase');
+        else if (e.key === 'n' || e.key === 'N') document.getElementById('note-mode-btn').click();
+        else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) undo();
+        else if (e.key === 'h' || e.key === 'H') useHint();
+        else if (selectedCell !== -1) {
+            let row = Math.floor(selectedCell / 9);
+            let col = selectedCell % 9;
+            if (e.key === 'ArrowUp') row = (row + 8) % 9;
+            else if (e.key === 'ArrowDown') row = (row + 1) % 9;
+            else if (e.key === 'ArrowLeft') col = (col + 8) % 9;
+            else if (e.key === 'ArrowRight') col = (col + 1) % 9;
+            selectCell(row * 9 + col);
+        }
+    });
+
+    // Initial Setup
+    initBoardUI();
+    document.getElementById('start-modal').classList.add('show');
+
+</script>
+</body>
+</html>
